@@ -12,7 +12,7 @@ from typing import Annotated, TypedDict
 from langgraph.graph import END, StateGraph
 from openai import OpenAI
 
-from . import tools
+from . import hhem, tools
 
 MODEL = os.environ.get("CIGAR_LLM_MODEL", "qwen3-30b")
 BASE_URL = os.environ.get("CIGAR_LLM_BASE", "http://127.0.0.1:8000/v1")
@@ -99,7 +99,9 @@ def run_tools(state: State) -> dict:
 # ---------- grounding gate (deterministic; no LLM) ----------
 
 MAX_GATE_RETRIES = 2
-_QUOTED = __import__("re").compile(r'[“"]([^”"]{6,240})[”"]')
+# span must OPEN on a word character: straight double-quotes double as inch
+# marks in vitola specs (6½" × 42), which otherwise parse as phantom quotes
+_QUOTED = __import__("re").compile(r'[“"](\w[^”"]{5,240})[”"]')
 _ATTRIB = [("shoppers say", "store shopper post"), ("buyers say", "store shopper post"),
            ("cigar aficionado", '"score"'), ("video commentary", "video commentary"),
            ("youtube", "video commentary")]
@@ -109,11 +111,17 @@ def _norm(s: str) -> str:
     return " ".join(s.lower().replace("’", "'").split())
 
 
+HHEM_THRESHOLD = 0.2   # calibrated 2026-07-20: fabricated claims score ~0.05, dense
+                       # true paraphrases ~0.23 (Apostles' 0.3 over-rejects here)
+
+
 def _violations(answer: str, corpus: str) -> list[str]:
     corpus_n = _norm(corpus)
     out = []
     for span in _QUOTED.findall(answer):
-        if _norm(span) not in corpus_n:
+        # trailing punctuation drifts when quotes are embedded in sentences;
+        # judge the content, not the comma
+        if _norm(span).rstrip(".,!?;: ") not in corpus_n:
             out.append(f'quoted text not found in any tool result: "{span[:80]}"')
     ans_n = _norm(answer)
     for phrase, marker in _ATTRIB:
@@ -123,22 +131,33 @@ def _violations(answer: str, corpus: str) -> list[str]:
     return out
 
 
+def _hhem_violations(answer: str, corpus: str) -> list[str]:
+    scored = hhem.score_sentences(corpus, answer)   # None = scorer down (fail-open)
+    if scored is None:
+        return []
+    return [f'claim not supported by the retrieved data (support {s:.2f}): "{sent[:100]}"'
+            for sent, s in scored if s < HHEM_THRESHOLD]
+
+
 def gate(state: State) -> dict:
     answer = state["messages"][-1].get("content") or ""
     corpus = "\n".join(m["content"] for m in state["messages"] if m.get("role") == "tool")
-    bad = _violations(answer, corpus)
+    bad = _violations(answer, corpus) + _hhem_violations(answer, corpus)
     if not bad:
         return {"messages": [], "rounds": 0, "gate_retries": 0}
     if state["gate_retries"] < MAX_GATE_RETRIES:
         feedback = ("GROUNDING GATE REJECTED YOUR ANSWER:\n- " + "\n- ".join(bad) +
                     "\nRewrite it. Quote only text that exists verbatim in tool results "
-                    "(use get_quotes to fetch real quotes), or paraphrase without "
-                    "quotation marks and without false attribution.")
+                    "(use get_quotes to fetch real quotes), paraphrase without "
+                    "quotation marks and without false attribution, and drop any claim "
+                    "the retrieved data does not support.")
         return {"messages": [{"role": "user", "content": feedback}],
                 "rounds": 0, "gate_retries": 1}
     # fail closed: drop the ungroundable sentences rather than publish them
+    unsupported = {sent for sent, s in (hhem.score_sentences(corpus, answer) or [])
+                   if s < HHEM_THRESHOLD}
     kept = [s for s in __import__("re").split(r"(?<=[.!?])\s+", answer)
-            if not _violations(s, corpus)]
+            if not _violations(s, corpus) and s.strip() not in unsupported]
     text = " ".join(kept).strip() or ("I couldn't ground that answer in the catalog "
                                       "data, so I'm not going to guess.")
     state["messages"][-1]["content"] = (text + "\n\n(Some claims were removed by the "
