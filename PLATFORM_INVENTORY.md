@@ -141,17 +141,30 @@ Build log / notes:
 - duckdb `.arrow()` returns a RecordBatchReader (stream) — use `fetch_arrow_table()` before
   passing to `lancedb.create_table` or you write fine but verify against an exhausted stream.
 
-## 6. OPEN ITEMS (2026-07-20)
+## 6. OPEN ITEMS — loop pass 2026-07-20 afternoon: ALL FIVE IMPLEMENTED & TESTED
 
-1. **Chat UI overlay** — blocked on user decision: Apostles-only-box exemption or another host.
-2. **Hermes agent** — wire Cigar Time into the Hermes channel layer (operator+cron pattern per
-   the Apostles Hermes revision; chat-native surface e.g. Telegram would follow the
-   webhook-owns-channel model).
-3. **HHEM NLI gate** — rung 2 of grounding: entailment-check unquoted claims (same model as the
-   Apostles faithfulness gate; mind VRAM headroom on chat mode).
-4. **gpu-swap root fix** — pipe-inheritance hang in model.sh embed path; marginal KV-cache retry;
-   dead systemd unit vs orphaned live listener (PID 4071975).
-5. **Git commit** — hub/ + agent/ + ledger uncommitted; repo has 1 commit from 2026-06-28.
+1. **Chat UI overlay** — DONE (218158f): FastAPI `agent/server.py` + `agent/static/index.html`
+   (:8017, in-memory sessions, lazy chat-mode ensure). Tested E2E incl. follow-up continuity,
+   then STOPPED — still no persistent service without the box-decree exemption (deployment
+   decision remains with user).
+2. **Hermes agent** — DONE (e43c5cb): `/channel-llm/v1` OpenAI-compatible channel brain on the
+   same server (bearer token `~/.cigar-time/channel_token`, incoming system prompts dropped —
+   transport never brain). Hermes relay profile `~/.hermes-cigar` (memory/tools OFF, pii redact,
+   context_length must be declared ≥64K) verified E2E via Hermes CLI → brain → gated graph.
+   REMAINING: dedicated Telegram bot token from user, then gateway unit + exemption.
+3. **HHEM gate** — DONE (7e5750f): `agent/hhem.py` scores answer sentences vs tool corpus via
+   shared hhem-gate :8012 (fail-open + cooldown); threshold 0.2 (calibrated: fabrications ~0.05,
+   dense true paraphrase ~0.23). Fail-closed strip on retry exhaustion.
+4. **gpu-swap root fix** — DONE (framework-graph 0136743): model.sh output to file not pipes +
+   start_new_session (the 2026-07-20 hang); one relaunch retry for the marginal-KV failure;
+   orphan listener replaced by the systemd unit (root-owned /tmp/gpu-swap.log rotated — systemd
+   209/STDOUT). Full embed→chat cycle tested: 32s + 44s, ends chat-resident.
+5. **Git commits** — DONE: cigar-time 0ec7576→e43c5cb (platform, gate, UI, Hermes);
+   framework-graph 0136743 (swap fix). agent venvs gitignored.
+
+Fixes found by testing this pass: search keywords OR-scored w/ relevance rank (AND starved the
+agent), quote-gate tolerates trailing punctuation, inch-mark `"` no longer parses as a quote
+(was gutting answers with vitola specs), gate feedback demands final answer not narration.
 
 ## 7. Proposed build order (pre-pivot draft, still valid underneath)
 1. **Hub layer**: DuckDB views over Lance joining the neptune_* spine + crosswalks into one
