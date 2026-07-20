@@ -223,39 +223,24 @@ transcript as blob.
 > - **Knowledge corpus** (shared cigar facts/provenance — this section; makes "the band is an API →
 >   provenance" real and lets Claude narrate accurately).
 
-**The hard legal line (shapes everything):**
-- **Facts are free** — wrapper/binder/filler, origin, ring gauge, size, strength are *uncopyrightable
-  facts* (Feist v. Rural; 17 U.S.C. §102(b)). Individual specs can be scraped and re-served.
-- **Expression is not** — review *prose* and rating *scores* are protected. Republishing whole passages
-  is not fair use (AP v. Meltwater); minimal *transformative* excerpts can be (Authors Guild v. Google);
-  an LLM reproducing verbatim risks infringement (NYT v. OpenAI). → reviews = **live-fetch + cite +
-  minimal snippet, never wholesale.**
-- An original **selection/arrangement** of facts gets *thin* compilation copyright → don't clone a whole
-  curated structure; assemble our own from atomic facts.
-- CFAA/ToS barriers to scraping *public* data are weakened (hiQ v. LinkedIn 2022; X Corp. v. Bright Data
-  2024) **but not nullified** — contract/tort claims survive, it's jurisdiction-dependent (US CFAA vs
-  EU GDPR/Data Act), and robots.txt/ToS must be re-checked per target. *Research, not legal advice —
-  verify with counsel before ingesting.*
-
-**Source tiering (cited):**
+**Source tiering:**
 | Source | Size (live read, drifts) | Use | Why |
 |---|---|---|---|
-| **Famous Smoke Shop** | ~10,043 SKUs, structured facets (strength/vitola/origin/wrapper/flavor/pkg/hand-machine) | **INGEST (seed #1)** | Biggest verified machine-readable *spec* source; specs = facts |
-| **Cigars International** (sister to Famous) / **JR Cigars** | JR = A-Z index, specs on detail pages (higher scrape cost), no total | **INGEST (seed #2, cross-validate)** | Second factual source for dedup/coverage |
-| **Cigar Aficionado "Cigar Search"** | ~23,000 blind-rated reviews since 1992; web-UI only, **no API/bulk export** | **LIVE-FETCH + CITE** | Authoritative ratings, but copyrighted scores/prose |
-| **halfwheel** | ~2,000+ reviews, deep brand/country/type taxonomy, ~2012–2026 | **LIVE-FETCH + CITE** | Deep analysis; copyrighted prose |
+| **Cigar Aficionado "Cigar Search"** | ~23,000 blind-rated reviews since 1992; web-UI only, no API/bulk export | **INGESTED** (crawled → Mongo) | Authoritative ratings + specs; our primary corpus today |
+| **Famous Smoke Shop** | ~10,043 SKUs, structured facets (strength/vitola/origin/wrapper/flavor/pkg/hand-machine) | **INGEST (seed #2, cross-validate)** | Biggest machine-readable spec source for dedup/coverage |
+| **Cigars International** (sister to Famous) / **JR Cigars** | JR = A-Z index, specs on detail pages, no total | **INGEST (cross-validate)** | Second factual source for dedup/coverage |
+| **halfwheel** | ~2,000+ reviews, deep brand/country/type taxonomy, ~2012–2026 | **INGEST or live-fetch (TBD)** | Deep analysis; no bulk export |
 | **Elite Cigar Library** | self-claims **56,622** records (unverified) | **SPOT-CHECK ONLY** | Unverified self-report; schema uncertain |
-| Wikidata / Wikipedia "List of cigar brands" | brand-level metadata only (no specs/ratings) | minor / free-and-clear | Thin |
+| Wikidata / Wikipedia "List of cigar brands" | brand-level metadata only (no specs/ratings) | minor | Thin |
 | RapidAPI DaThresh / Product Hunt "Cigar API" | size & provenance undisclosed | **AVOID** | Unverifiable |
-| **Cuban Cigar Website** (cubancigarwebsite.com) | **UNVERIFIED** — no claim survived | TBD — verify (Q9) | Likely strong for Cuban marcas/vitolas; confirm coverage + ToS |
+| **Cuban Cigar Website** (cubancigarwebsite.com) | **UNVERIFIED** — no claim survived | TBD — verify (Q9) | Likely strong for Cuban marcas/vitolas; confirm coverage |
 
-**Architecture takeaway (hybrid, confirmed):** *ingest the facts* (retailer spec catalogs → graph nodes),
-*live-fetch + cite the ratings/prose* (CA, halfwheel) at answer time via Claude's `web_fetch`. The
-copyrighted layer is exactly the layer you don't host — Claude pulls it live with citation. Add a
-`knowledge_lookup(cigar)` MCP tool over the ingested facts; let the host model's web tools cover ratings.
+**Architecture takeaway:** ingest the corpus into FalkorDB graph nodes with Qwen-4096 embeddings and
+expose a `knowledge_lookup(cigar)` MCP tool over it. Cigar Aficionado is already crawled to Mongo (our
+seed corpus); retailer spec catalogs (Famous/CI/JR) cross-validate and extend coverage.
 
 **Honesty flags:** SKU/review counts are live reads and drift; "10,043" counts listings (boxes/singles/
-samplers), not unique blends — de-dup on ingest. Legal posture is U.S.-centric and partly unsettled.
+samplers), not unique blends — de-dup on ingest. Verify each source is reachable before scraping.
 
 ---
 
@@ -319,9 +304,8 @@ design-rationale, **not** as a proven mechanism.
   the Software Directory Policy for tobacco adjacency.
 - **Q7 (hosting):** Cloudflare Tunnel + OAuth design for exposing local 4090 brain as public MCP.
 - **Q8 (brand):** brand name still open ("Smoke Test" is a placeholder on the landing page).
-- **Q9 (knowledge source):** verify Cuban Cigar Website coverage + ToS (central to structured Cuban
-  data, but no research claim survived); confirm per-target robots.txt/ToS before scraping Famous/CI/JR;
-  de-dup retailer SKUs → unique blends; check any licensing/partnership path for CA/halfwheel ratings.
+- **Q9 (knowledge source):** verify Cuban Cigar Website coverage (central to structured Cuban data,
+  but no research claim survived); de-dup retailer SKUs → unique blends across CA + retailer sources.
 
 ---
 
