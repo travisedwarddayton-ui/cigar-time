@@ -147,10 +147,10 @@ def gate(state: State) -> dict:
         return {"messages": [], "rounds": 0, "gate_retries": 0}
     if state["gate_retries"] < MAX_GATE_RETRIES:
         feedback = ("GROUNDING GATE REJECTED YOUR ANSWER:\n- " + "\n- ".join(bad) +
-                    "\nRewrite it. Quote only text that exists verbatim in tool results "
-                    "(use get_quotes to fetch real quotes), paraphrase without "
-                    "quotation marks and without false attribution, and drop any claim "
-                    "the retrieved data does not support.")
+                    "\nProduce the corrected FINAL answer now, from data already "
+                    "retrieved (or fetch real quotes with get_quotes if you still can). "
+                    "Do not narrate what you plan to do. Quote only verbatim tool text, "
+                    "no false attribution, drop unsupported claims.")
         return {"messages": [{"role": "user", "content": feedback}],
                 "rounds": 0, "gate_retries": 1}
     # fail closed: drop the ungroundable sentences rather than publish them

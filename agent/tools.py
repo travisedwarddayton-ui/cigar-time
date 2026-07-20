@@ -83,10 +83,17 @@ def search_cigars(keywords=None, strength=None, origin=None, wrapper_contains=No
                   shape=None, price_max=None, price_min=None, min_stars=None,
                   min_star_count=None, min_ca_score=None, sort="popularity", limit=8):
     where, params = ["1=1"], []
-    for kw in (keywords or [])[:6]:
-        where.append("(contains(lower(name), ?) OR contains(lower(coalesce(description,'')), ?)"
-                     " OR contains(lower(coalesce(ca_tasting_note,'')), ?))")
-        params += [kw.lower()] * 3
+    # keywords are OR-scored (any hit qualifies, more hits rank higher): ANDing
+    # flavor words mostly returns nothing and burns the agent's tool rounds
+    kws = [k.lower() for k in (keywords or [])[:6]]
+    hit = ("(CAST(contains(lower(name), ?) AS INT) + "
+           "CAST(contains(lower(coalesce(description,'')), ?) AS INT) + "
+           "CAST(contains(lower(coalesce(ca_tasting_note,'')), ?) AS INT))")
+    if kws:
+        score = " + ".join(hit for _ in kws)
+        for k in kws:
+            params += [k] * 3
+        where.append(f"({score}) >= 1")
     for col, val, op in [("strength", strength, "contains"), ("origin", origin, "contains"),
                          ("wrapper", wrapper_contains, "contains"), ("shape", shape, "contains")]:
         if val:
@@ -99,6 +106,9 @@ def search_cigars(keywords=None, strength=None, origin=None, wrapper_contains=No
             where.append(expr)
             params.append(val)
     order = _SEARCH_SORT.get(sort or "popularity", _SEARCH_SORT["popularity"])
+    if kws:  # relevance first (keyword hits), then the requested sort
+        order = f"({' + '.join(hit for _ in kws)}) DESC, {order}"
+        params = params + [p for k in kws for p in [k] * 3]
     q = (f"SELECT {_SEARCH_COLS} FROM hub WHERE {' AND '.join(where)} "
          f"ORDER BY {order} LIMIT {min(int(limit or 8), 12)}")
     out = data.rows(q, params)
