@@ -5,9 +5,12 @@ One endpoint the UI needs: POST /api/chat {"session_id", "message"} ->
 graph from DESIGN.md is a later rung). GPU chat mode is ensured lazily on
 the first message after idle.
 
-DEPLOYMENT NOTE (Apostles-only box decree): run ad-hoc for tests only —
+DEPLOYMENT (2026-08-09): the old Apostles-only box decree is REMOVED — this may run
+as a persistent enabled service on this box, no exemption required. Ad-hoc run:
   agent/.venv/bin/python -m uvicorn agent.server:app --port 8017
-Do NOT install as an enabled service without an explicit exemption.
+The only standing constraint is GPU contention: the single 4090 is chat XOR embed
+via the swap service :8098, so a long-lived unit shares chat mode with everything
+else that wants vLLM :8000.
 """
 from __future__ import annotations
 

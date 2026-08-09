@@ -71,8 +71,9 @@ The MCP server, reflective graph, LLM loops, OAuth hosting in DESIGN.md are all 
    vectors + `ca_product_match`, or we embed the 19,872 product docs (one 4090 embed-mode batch).
 2. CA↔Neptune crosswalk coverage is partial — ER improvement is a real workstream.
 3. GPU is single: chat XOR embed via swap service :8098; agent loops must sequence retrieval.
-4. **APOSTLES-ONLY box decree**: non-Apostles services are stopped/disabled on this box. Running a
-   live CigarTime service needs an explicit exemption or another host.
+4. ~~APOSTLES-ONLY box decree~~ **REMOVED 2026-08-09 (Travis).** There is no app-exclusivity rule on
+   this box; CigarTime may run here as a persistent service with no exemption. The real deployment
+   constraint is GPU contention only (see 3): chat XOR embed on the single 4090.
 5. Lakehouse is the only copy: platform code gets read-only lake access; new derived/agent tables
    only (append), never drop. Derived SQL views belong in `duckdb/Cigar.duckdb`.
 6. All old apps hardcode Mongo/FalkorDB — repoint to lakehouse, don't resurrect Mongo.
@@ -145,13 +146,14 @@ Build log / notes:
 
 1. **Chat UI overlay** — DONE (218158f): FastAPI `agent/server.py` + `agent/static/index.html`
    (:8017, in-memory sessions, lazy chat-mode ensure). Tested E2E incl. follow-up continuity,
-   then STOPPED — still no persistent service without the box-decree exemption (deployment
-   decision remains with user).
+   then STOPPED. **Unblocked 2026-08-09**: the box decree is gone, so a persistent systemd unit is
+   now just a build step (port/host/bind + restart policy), not a permission question.
 2. **Hermes agent** — DONE (e43c5cb): `/channel-llm/v1` OpenAI-compatible channel brain on the
    same server (bearer token `~/.cigar-time/channel_token`, incoming system prompts dropped —
    transport never brain). Hermes relay profile `~/.hermes-cigar` (memory/tools OFF, pii redact,
    context_length must be declared ≥64K) verified E2E via Hermes CLI → brain → gated graph.
-   REMAINING: dedicated Telegram bot token from user, then gateway unit + exemption.
+   REMAINING: dedicated Telegram bot token from user, then the gateway unit (no exemption needed
+   as of 2026-08-09).
 3. **HHEM gate** — DONE (7e5750f): `agent/hhem.py` scores answer sentences vs tool corpus via
    shared hhem-gate :8012 (fail-open + cooldown); threshold 0.2 (calibrated: fabrications ~0.05,
    dense true paraphrase ~0.23). Fail-closed strip on retry exhaustion.
@@ -176,4 +178,5 @@ agent), quote-gate tolerates trailing punctuation, inch-mark `"` no longer parse
    market_verdict, identify_band, price_lookup, cite_sources. This IS the platform contract;
    both Claude and local Qwen agents consume it.
 4. **LangGraph agents** on top: concierge graph + verdict/teardown graph (idea A) first.
-5. Deployment decision (host/port/exemption) before anything listens on this box.
+5. Deployment decision (host/port/bind/restart policy) — an engineering choice, not a permission
+   gate; the Apostles-only rule that once made it one was removed 2026-08-09.
