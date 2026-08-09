@@ -1,0 +1,37 @@
+[Unit]
+# Origin for cigartime.realtimedata.ai. The public hostname is served by the
+# shared named tunnel in cloudflared-apostles.service (ingress lives on the
+# Cloudflare side, added by ops/add_subdomain.py — not in a local config), so
+# THIS unit is the half that has to survive a reboot for the URL to keep working.
+Description=Cigar Time expert-agent chat overlay (origin for cigartime.realtimedata.ai, 127.0.0.1:8017)
+Documentation=file:///mnt/projects/dev/cigar-time/PLATFORM_INVENTORY.md
+After=network-online.target gpu-swap.service
+Wants=network-online.target
+# gpu-swap (:8098) is a soft dependency: the app ensures chat mode lazily on the
+# first message, so it starts fine without it and heals when the swap comes up.
+
+[Service]
+Type=simple
+User=deathstar
+Group=deathstar
+WorkingDirectory=/mnt/projects/dev/cigar-time
+# Binds 127.0.0.1:8017 deliberately: only cloudflared (same host) can reach it,
+# so the app is never exposed on the LAN even though it is on the internet.
+ExecStart=/mnt/projects/dev/cigar-time/agent/.venv/bin/python -m uvicorn agent.server:app --host 127.0.0.1 --port 8017
+Restart=on-failure
+RestartSec=10
+StandardOutput=append:/mnt/projects/dev/cigar-time/service.log
+StandardError=append:/mnt/projects/dev/cigar-time/service.log
+
+# The process itself is a thin FastAPI/LangGraph client — the 4090 work happens
+# in vLLM :8000 and the HHEM gate :8012, not here. Ceiling is a guard against a
+# runaway lakehouse scan, well above the ~400M steady state. MemorySwapMax is
+# required alongside MemoryMax: on this box zram lets a process slip a bare
+# MemoryMax ceiling.
+MemoryAccounting=yes
+MemoryHigh=2G
+MemoryMax=4G
+MemorySwapMax=512M
+
+[Install]
+WantedBy=multi-user.target
